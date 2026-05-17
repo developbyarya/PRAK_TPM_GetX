@@ -1,0 +1,541 @@
+IV. Langkah Praktikum
+Pada langkah praktikum kali ini, kita akan membangun sebuah aplikasi sederhana
+yang menampilkan daftar produk dari API, beserta halaman detail produknya. Melalui
+proses pembangunan aplikasi ini, kita akan mempraktekkan ketiga pilar GetX secara
+langsung: state management, dependency injection, dan routing.
+A. Persiapan Project
+1. Buat project flutter baru pada PC/Laptop masing-masing.
+2. Buka project folder yang sudah dibuat pada VSCode, lalu install dependency
+(package) get untuk GetX dan http untuk pemakaian API. Masukkan ini di
+terminal.
+flutter pub add get
+flutter pub add http
+Atau bisa ditambahkan melalui file pubspec.yaml.
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+166Gambar 8.5 Dependency pada pubspec.yaml
+3. Agar rapi, buat struktur folder dan file seperti berikut ini. Atau bisa
+disesuaikan namanya sesuai dengan preferensi masing-masing.
+Gambar 8.6 Struktur Folder
+4. Jika menggunakan kodingan template, hapus MyHomePage di main.dart.
+Ganti MaterialApp menjadi GetMaterialApp. Ini adalah langkah wajib agar
+seluruh fitur GetX, terutama navigasi, bisa berjalan dengan baik (import getx).
+Contoh Program 8.16 main.dart
+// di main.dart
+Widget build(BuildContext context) {
+return GetMaterialApp( // ← Ganti dari MaterialApp
+title: 'GetX App',
+debugShowCheckedModeBanner: false,
+home: ProductPage(),
+);
+}
+Lalu untuk sekarang kita sekalian tambahkan ProductPage sebagai
+home. Jika error tidak apa-apa.
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+167B. Membuat Model Produk
+Kita akan membuat model produk untuk mempermudah pengelolaan data
+yang diretrieve dari API. Untuk endpoint API nya menggunakan link berikut:
+https://dummyjson.com/products. Namun, kita hanya ambil beberapa properti saja,
+tidak semuanya.
+1. Pada file model/product.dart, buat class Product dengan factory constructor
+fromJson() untuk mengonversi data JSON menjadi objek Dart:
+Contoh Program 8.17 model/product.dart
+class Product {
+final int id;
+final String title;
+final String description;
+final double price;
+final double rating;
+final int stock;
+final String brand;
+final List<dynamic> tags;
+final List<dynamic> images;
+final List<dynamic> reviews;
+Product({
+required this.id,
+required this.title,
+required this.description,
+required this.price,
+required this.rating,
+required this.stock,
+required this.brand,
+required this.tags,
+required this.images,
+required this.reviews,
+});
+factory Product.fromJson(Map<String, dynamic> jsonData){
+return Product(
+id: jsonData['id'],
+title: jsonData['title'] ?? '',
+description: jsonData['description'] ?? '',
+price: jsonData['price'] ?? '',
+rating: jsonData['rating'] ?? '',
+stock: jsonData['stock'] ?? '',
+brand: jsonData['brand'] ?? '',
+tags: jsonData['tags'] ?? [],
+images: jsonData['images'] ?? [],
+reviews: jsonData['reviews'] ?? []
+);
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+168}
+}
+C. Membuat Service
+Service tugasnya hanya satu, komunikasi dengan API. Ia tidak tahu apa-apa
+mengenai state ataupun tampilan. Tanggung jawabnya hanya fetch dan parse.
+1. Pada service/product_service.dart, buat class ProductService dengan satu
+method untuk mengambil data produk dari API:
+Contoh Program 8.18 service/product_service.dart
+import 'dart:convert';
+import '../model/product.dart';
+import 'package:http/http.dart' as http;
+class ProductService {
+final Uri _url = Uri.parse("https://dummyjson.com/products");
+Future<List<Product>> fetchProducts() async {
+final response = await http.get(_url);
+final result = jsonDecode(response.body);
+final List<dynamic> products = result['products'];
+return products.map((product) =>
+Product.fromJson(product)).toList();
+}
+}
+D. Membuat Controller
+Controller menyimpan state (data yang perlu diawasi akan perubahannya)
+dan logika (cara memanipulasi data tersebut). Widget tidak perlu tahu bagaimana
+data didapat, cukup dengan mengambil datanya dari controller dan menampilkannya.
+1. Buka controller/product_controller.dart, lalu buat ProductController yang
+mewarisi GetxController dan mengambil data dari service:
+Contoh Program 8.19 Product Controller
+import 'package:get/get.dart';
+import '../model/product.dart';
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+169import '../service/product_service.dart';
+class ProductController extends GetxController {
+// Dependency
+final ProductService _productService = ProductService();
+// State (variabel reaktif)
+final RxList<Product> _products = <Product>[].obs;
+final RxBool _isLoading = false.obs;
+// Getter (akses dari luar pakai dot notation)
+List<Product> get products => _products;
+bool get isLoading => _isLoading.value;
+// Lifecycle
+@override
+void onInit(){
+_retrieveData();
+super.onInit();
+}
+// Logika (mengambil data dari API untuk ditampilkan di UI)
+Future<void> _retrieveData() async {
+try {
+_isLoading.value = true;
+final data = await _productService.fetchProducts();
+_products.assignAll(data);
+_isLoading.value = false;
+} catch (e){
+throw Exception(e.toString());
+}
+}
+}
+Penjelasan Properti
+Properti Fungsi
+_RxList _products = [].obs Untuk menyimpan data produk-produk
+yang diretrieve dari API
+RxBool _isLoading = false.obs Properti untuk digunakan untuk proses
+loading.
+final ProductService
+_productService =
+ProductService();
+Instance dari class ProductService()
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+170E. Membuat Tampilan
+Setelah model, service, dan controller siap, sekarang saatnya membuat
+antarmukanya (UI). Yang perlu diingat adalah, widget hanya bertugas menampilkan
+data dari controller, tidak boleh ada logika di sini.
+1. Pertama-tama, buka view/widgets/product_card.dart. Untuk produk kita
+buat terlebih dahulu cardnya sebagai widget tersendiri agar modular &
+reusable. Tampilkan gambar produk, nama produk, dan harga.
+Contoh Program 8.20 view/widgets/product_card.dart
+import 'package:flutter/material.dart';
+import '../../model/product.dart';
+class ProductCard extends StatelessWidget {
+const ProductCard({
+super.key,
+required this.product,
+required this.onTap,
+});
+final Product product;
+final VoidCallback onTap;
+@override
+Widget build(BuildContext context) {
+return GestureDetector(
+onTap: onTap,
+child: Card(
+color: Colors.blueGrey,
+elevation: 3,
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(10),
+),
+child: Column(
+children: [
+Flexible(
+flex: 2,
+child: Image.network(
+product.images[0],
+fit: BoxFit.contain,
+loadingBuilder: (context, child, loadingProgress) {
+if (loadingProgress == null) return child;
+return const Center(
+child: CircularProgressIndicator(color:
+Colors.white),
+);
+},
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+171),
+),
+Flexible(
+child: Container(
+width: double.infinity,
+decoration: const BoxDecoration(
+color: Colors.white,
+borderRadius: BorderRadius.only(
+bottomLeft: Radius.circular(10),
+bottomRight: Radius.circular(10),
+),
+),
+padding: const EdgeInsets.all(8),
+child: Column(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+crossAxisAlignment: CrossAxisAlignment.stretch,
+children: [
+Text(
+product.title,
+overflow: TextOverflow.ellipsis,
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 14,
+),
+),
+Text('${product.price}'),
+],
+),
+),
+),
+],
+),
+),
+);
+}
+}
+2. Lalu, buat halaman untuk list produknya di view/pages/product_page.dart.
+Gunakan widget ProductCard tadi. Panggil controller dengan menggunakan
+Get.put() pada halaman produk seperti contoh di bawah.
+Contoh Program 8.21 Product Page
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../../controller/product_controller.dart';
+import '../../view/widgets/product_card.dart';
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+172class ProductPage extends StatelessWidget {
+ProductPage({super.key});
+// Get.put() → mendaftarkan controller ke GetX
+// Cukup sekali di sini; halaman lain tinggal Get.find()
+final ProductController controller = Get.put(ProductController());
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+appBar: AppBar(title: const Text('Product Home Page')),
+body: Padding(
+padding: const EdgeInsets.all(12),
+// Obx() mendengarkan semua variabel reaktif di dalamnya.
+// Hanya bagian ini yang dirender ulang saat state berubah.
+child: Obx(() {
+if (controller.isLoading) {
+return const Center(
+child: CircularProgressIndicator(color:
+Colors.blueGrey),
+);
+}
+return GridView.builder(
+itemCount: controller.products.length,
+gridDelegate:
+const SliverGridDelegateWithFixedCrossAxisCount(
+crossAxisCount: 2,
+crossAxisSpacing: 8,
+mainAxisSpacing: 8,
+),
+itemBuilder: (context, index) {
+return ProductCard(
+product: controller.products[index],
+onTap: () {
+// Masih kosong
+},
+);
+},
+);
+}),
+),
+);
+}
+}
+Setelah itu, jika belum, import Product Page ke main.dart.
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+173Gambar 8.7 Hasil Tampilan Product Page
+3. Setelah selesai membuat Product Page, selanjutnya membuat Product
+Detail Page. Ketika di Product Page melakukan tap pada salah satu produk
+maka akan berpindah ke halaman detail yang menampilkan keseluruhan
+properti detail atau data dari produk tersebut, yang telah kita susun di model
+Product. Untuk perbedaannya pada kali ini akan menggunakan fitur navigasi
+dari GetX. Buat dahulu halaman untuk detail produknya.
+Contoh Program 8.22 view/pages/product_detail_page.dart
+import 'package:flutter/material.dart';
+import '../../model/product.dart';
+class ProductDetailPage extends StatelessWidget {
+const ProductDetailPage({super.key, required this.product});
+final Product product;
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+backgroundColor: Colors.white,
+appBar: AppBar(
+backgroundColor: Colors.white,
+title: Text("Detail"),
+),
+body: SingleChildScrollView(
+child: Padding(
+padding: EdgeInsets.all(12),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+174children: [
+SizedBox(
+height: MediaQuery.of(context).size.height * 0.25,
+width: double.infinity,
+child: Center(
+child: product.images.length > 1 ?
+ListView.separated(
+itemCount: product.images.length,
+scrollDirection: Axis.horizontal,
+itemBuilder: (context, index){
+return Card(
+elevation: 3,
+color: Colors.white,
+child: Image.network(product.images[index])
+);
+},
+separatorBuilder: (context, index) =>
+SizedBox(width: 10,),
+) :
+Card(
+elevation: 3,
+color: Colors.white,
+child: Image.network(product.images[0], width:
+double.infinity,)
+),
+),
+),
+SizedBox(height: 20,),
+Text(
+product.title,
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 20
+),
+),
+Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Text(
+"\$${product.price}",
+style: TextStyle(
+fontSize: 16
+),
+),
+Text("⭐ ${product.rating}")
+],
+),
+Text("Stock: ${product.stock}"),
+SizedBox(height: 10,),
+Text(product.description, textAlign:
+TextAlign.justify,),
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+175SizedBox(height: 10,),
+SingleChildScrollView(
+scrollDirection: Axis.horizontal,
+child: Row(
+spacing: 8,
+children: product.tags.map((tag) => Chip(label:
+Text(tag))).toList(),
+),
+),
+SizedBox(height: 20,),
+Text(
+"Reviews",
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 19
+),
+),
+Column(
+children: product.reviews.map((review){
+return ListTile(
+leading: CircleAvatar(child:
+Text(review['reviewerName'].toString().substring(0,1)),),
+trailing: Text(
+"${review['rating']}⭐",
+style: TextStyle(
+fontSize: 18,
+fontWeight: FontWeight.w500
+),
+),
+title: Text(review['reviewerName']),
+subtitle: Text(review['comment']),
+);
+}).toList(),
+)
+],
+),
+),
+),
+);
+}
+}
+Lalu, modifikasi function onTap pada Product Page. Tambahkan syntax
+navigasi GetX seperti di bawah ini (import product_detail_page.dart).
+Contoh Program 8.23 Product Card (product_page.dart)
+onTap: () {
+Get.to(
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+176() =>
+ProductDetailPage(product:
+controller.products[index]),
+);
+},
+Berikut hasil dari tampilan Product Detail Page:
+Gambar 8.8 Hasil Tampilan Product Detail Page
+F. Named Routes dan Binding (Best practice)
+Sejauh ini navigasi kita masih menggunakan Get.to() dan data dikirim melalui
+constructor. Sekarang kita akan melakukan refactor untuk menerapkan named
+routes dan Binding, sehingga struktur aplikasi menjadi lebih terorganisir.
+1. Buka file routes/app_routes.dart untuk menyimpan semua nama route,
+sebagai wadah konstanta global. Nama ruote jadi terdefinisi di satu tempat
+dan tidak perlu ditulis ulang sebagai string di mana-mana. Keyword abstract
+adalah supaya class ini tidak dimaksudkan untuk dibuat objek (instance),
+tapi hanya untuk akses static.
+Contoh Program 8.24 routes/app_routes.dart
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+177abstract class AppRoutes {
+static const String products = '/products';
+static const String detail = '/detail';
+}
+2. Di routes/app_pages.dart, daftarkan semua halaman beserta Binding-nya.
+Di file ini, setiap route dihubungkan ke widget halaman dan Binding yang
+bersesuaian.
+Contoh Program 8.25 routes/app_pages.dart
+import 'package:get/get.dart';
+import '../controller/product_controller.dart';
+import '../view/pages/product_detail_page.dart';
+import '../view/pages/product_page.dart';
+import 'app_routes.dart';
+// Binding untuk ProductPage
+class ProductBinding extends Bindings {
+@override
+void dependencies() {
+Get.lazyPut<ProductController>(() => ProductController());
+}
+}
+// Daftar semua halaman/route dalam aplikasi
+class AppPages {
+static final routes = [
+GetPage(
+name: AppRoutes.products,
+page: () => ProductPage(),
+binding: ProductBinding(),
+),
+GetPage(
+name: AppRoutes.detail,
+page: () => ProductDetailPage(),
+),
+];
+}
+Disini, akan terjadi error karena ProductDetailPage() memiliki
+parameter required. Tidak apa, dibiarkan dahulu.
+3. Update main.dart untuk menggunakan getPages dan initialRoute,
+menggantikan home yang sebelumnya (import AppRoutes & AppPages).
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+178Contoh Program 8.26 main.dart (setelah refactor)
+return GetMaterialApp(
+title: 'GetX App',
+debugShowCheckedModeBanner: false,
+initialRoute: AppRoutes.products, // route awal aplikasi
+getPages: AppPages.routes, // daftar semua route
+);
+4. Karena controller sekarang sudah didaftarkan oleh ProductBinding, ganti
+Get.put() di product_page.dart menjadi Get.find(). Widget cukup mengambil
+controller yang sudah siap menggunakan Get.find().
+Contoh Program 8.27 Ubah Get.put() menjadi Get.find() di product_page.dart
+class ProductPage extends StatelessWidget {
+ProductPage({super.key});
+final ProductController controller =
+Get.find<ProductController>();
+5. Update bagian navigasi di product_page.dart. Sekarang data produk tidak
+lagi dikirim melalui constructor, melainkan menggunakan Get.arguments.
+Ganti onTap pada ProductCard menjadi seperti dibawah (import AppRoutes).
+Contoh Program 8.28 Navigasi dengan Named Routes dan Get.arguments
+onTap: () {
+Get.toNamed(
+AppRoutes.detail,
+arguments: controller.products[index],
+);
+},
+6. Terakhir, update product_detail_page.dart agar menerima data melalui
+Get.arguments alih-alih constructor. Dengan cara ini, halaman detail tidak
+lagi bergantung pada bagaimana data dikirimkan. Cukup ambil dari GetX.
+Contoh Program 8.29 product_detail_page.dart (setelah refactor)
+class ProductDetailPage extends StatelessWidget {
+ProductDetailPage({super.key});
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+179// Ambil data dari Get.arguments yang dikirim saat navigasi
+final Product product = Get.arguments as Product;
+@override
+Widget build(BuildContext context){//kode sama dengan sebelumnya}
+}
+Hapus juga parameter required-nya, serta keyword const (import getx).
+Memang kesannya menggunakan named routes dan binding bikin kode lebih
+banyak dan terasa lebih kompleks di awal. Tapi itu trade-off buat mengatasi masalah
+yang baru terasa saat aplikasi mulai besar. Analoginya, Get.to() biasa kayak jalan
+pintas, dan named routes + binding kayak bikin jalan tol. Jalan pintas enak
+sekarang, tapi lama-lama macet dan semrawut. Sementara jalan tol butuh effort di
+awal, tapi lancar buat jangka panjang.
+Oke! sekarang struktur project sudah lebih optimal! Jalankan project kembali!
+Untuk mengakses kodingan lengkap dari project ini, silahkan kunjungi repositori
+berikut: https://github.com/AndiZirahitaf/modul_8_prak_mobile.
+V. Tugas Praktikum
+Tambahkan fitur keranjang belanja pada aplikasi yang telah dibuat. Fitur ini harus
+memanfaatkan state management, dependency injection, dan routing dari GetX yang
+sudah dipelajari.
+Kriterianya terdapat:
+● CartController yang menyimpan daftar produk di keranjang menggunakan RxList.
+Controller ini harus punya method untuk menambah produk, menghapus produk, dan
+menghitung total harga.
+● Button “Tambahkan ke Keranjang” yang memanggil method dari CartController.
+● Badge jumlah item keranjang di AppBar ProductPage menggunakan Obx(). Badge
+harus otomatis terupdate saat item ditambahkan.
+● CartPage yang menampilkan daftar produk dalam keranjang beserta total harganya.
+User juga dapat menghapus item dari keranjang dari page ini.
+● Route untuk CartPage di AppPages, lengkap dengan Binding-nya.
+Modul Praktikum: Praktikum Teknologi dan Pemrograman Mobile
+Jurusan Informatika UPN “Veteran” Yogyakarta
+180
